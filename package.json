@@ -1,0 +1,15 @@
+{
+  "name": "orbit-ledger",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0",
+    "@x402/core": "^2.34.0",
+    "@x402/stellar": "^2.34.0"
+  }
+}
