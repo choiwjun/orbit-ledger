@@ -17,8 +17,8 @@ export function classifyX402(envelopeXdr, network, facilitators = FACILITATORS) 
   const payerSignedAuth = op.auth.some(a => a.credentials?.type?.startsWith('sorobanCredentialsAddress'));
   if (!payerSignedAuth || from === inner.source) return { kind: 'other' };
 
-  const facilitator = facilitators.find(f => f.network === network &&
-    (f.role === 'source' ? f.account === inner.source : f.account === feeSource));
+  const signer = { source: inner.source, fee: feeSource };
+  const facilitator = facilitators.find(f => f.network === network && signer[f.role] === f.account);
   return {
     kind: facilitator ? 'x402' : 'x402-likely',
     facilitator: facilitator?.id ?? null,
