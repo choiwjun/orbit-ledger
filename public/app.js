@@ -198,7 +198,7 @@ for (const b of document.querySelectorAll('#networks button')) {
 $('#api-channels').href = apiUrl('channels');
 $('#api-x402').href = apiUrl('x402');
 if (SNAPSHOT) $('header').append(h('p', { class: 'note' },
-  `Snapshot of ${SNAPSHOT.replace('T', ' ').replace('Z', ' UTC')}. Live data: clone the repo and run `, h('code', {}, 'npm run dev'), '.'));
+  `Snapshot of ${SNAPSHOT.replace('T', ' ').replace('Z', ' UTC')}, rebuilt every 6 hours. For data from this minute, clone the repo and run `, h('code', {}, 'npm run dev'), '.'));
 $('#seller').addEventListener('submit', e => {
   e.preventDefault();
   const to = $('#to').value.trim();
