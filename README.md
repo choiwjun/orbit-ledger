@@ -10,7 +10,7 @@ Built for Stellar Hacks: Full Orbit. Work started 2026-12-15.
 
 This is a static copy of the page, hosted on GitHub Pages. `.github/workflows/pages.yml` runs `npm run build:site` on every push and every 6 hours. The build calls the same API code as `npm run dev` and saves each answer to `api/*.json`. The page shows the snapshot time at the top. If a scheduled build fails, the last snapshot stays up. For data from this minute, run it locally.
 
-## Run it locally
+## How to run
 
 Needs Node 20 or newer. You do not need keys or accounts.
 
@@ -151,7 +151,7 @@ Fields of each `channels[]` item:
 - `state`: `open`, `closing`, `refundable`, `refunded` or `closed`
 - `deposit {amount, txHash, ledger}`
 - `settled {amount, txs[]}` and `refunded {amount, txs[]}`
-- `balance`: read live from the contract's `balance()`
+- `balance`: read from the contract's `balance()` when the answer is built (live with `npm run dev`; at the snapshot time on the live demo)
 - `untrackedDeposits`: money that came in without an event (`top_up` emits none)
 - `close {effectiveAtLedger, txHash}`
 - `ledgersLeft`, `secondsLeft`, `atRisk`
