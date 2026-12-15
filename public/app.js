@@ -1,4 +1,6 @@
 // orbit-ledger page. Reads /api/channels and /api/x402; every amount links to its transaction.
+// On the static site (<html data-snapshot>) it reads the saved api/*.json snapshot instead.
+const SNAPSHOT = document.documentElement.dataset.snapshot ?? null;
 const DEMO_CHANNEL = 'CCZ6GSKQ4X2NG6AFTMFIEV6H5VPXPX4BAVJC2IMIGJ3LO6S3P7T4NHTF';
 const params = new URLSearchParams(location.search);
 const network = params.get('network') === 'mainnet' ? 'mainnet' : 'testnet';
@@ -29,6 +31,8 @@ const num = n => n.toLocaleString('en-US');
 let explorer = '';
 const txA = (hash, text) => h('a', { href: `${explorer}/tx/${hash}`, target: '_blank', rel: 'noopener', title: `transaction ${hash}` }, text);
 const acctA = a => a ? h('a', { href: `${explorer}/${a.startsWith('C') ? 'contract' : 'account'}/${a}`, target: '_blank', rel: 'noopener', title: a, class: 'addr' }, short(a)) : '?';
+
+const apiUrl = kind => SNAPSHOT ? `api/${kind}-${network}.json` : `/api/${kind}?network=${network}`;
 
 async function getJson(path) {
   const r = await fetch(path);
@@ -104,7 +108,18 @@ async function loadChannels() {
   const to = params.get('to');
   $('#to').value = to ?? '';
   let snap;
-  try { snap = await getJson(`/api/channels?network=${network}${to ? `&to=${encodeURIComponent(to)}` : ''}`); }
+  try {
+    if (!SNAPSHOT) snap = await getJson(`${apiUrl('channels')}${to ? `&to=${encodeURIComponent(to)}` : ''}`);
+    else {
+      // Same filter and order as /api/channels?to= (channelsForRecipient), done in the page.
+      snap = await getJson(apiUrl('channels'));
+      if (to) {
+        const rank = c => c.atRisk ? c.ledgersLeft : Infinity;
+        const mine = snap.channels.filter(c => c.to === to).sort((a, b) => rank(a) - rank(b) || (b.lastLedger ?? 0) - (a.lastLedger ?? 0));
+        snap = { ...snap, to, atRisk: mine.filter(c => c.atRisk).length, channels: mine };
+      }
+    }
+  }
   catch (e) { $('#mpp-headline').replaceChildren(h('p', { class: 'error' }, `Could not load channels: ${e.message}`)); return; }
   explorer = snap.explorer;
   const states = {};
@@ -150,7 +165,7 @@ function renderX402Txs(snap) {
 
 async function loadX402() {
   let snap;
-  try { snap = await getJson(`/api/x402?network=${network}`); }
+  try { snap = await getJson(apiUrl('x402')); }
   catch (e) { $('#x402-headline').replaceChildren(h('p', { class: 'error' }, `Could not load x402 data: ${e.message}`)); return; }
   explorer = snap.explorer;
   const c = snap.counts;
@@ -180,8 +195,10 @@ for (const b of document.querySelectorAll('#networks button')) {
   b.classList.toggle('on', b.dataset.network === network);
   b.addEventListener('click', () => { location.search = `?network=${b.dataset.network}`; });
 }
-$('#api-channels').href = `/api/channels?network=${network}`;
-$('#api-x402').href = `/api/x402?network=${network}`;
+$('#api-channels').href = apiUrl('channels');
+$('#api-x402').href = apiUrl('x402');
+if (SNAPSHOT) $('header').append(h('p', { class: 'note' },
+  `Snapshot of ${SNAPSHOT.replace('T', ' ').replace('Z', ' UTC')}. Live data: clone the repo and run `, h('code', {}, 'npm run dev'), '.'));
 $('#seller').addEventListener('submit', e => {
   e.preventDefault();
   const to = $('#to').value.trim();
