@@ -4,7 +4,13 @@ A map of agent payments on Stellar: **x402** settlements and **MPP one-way payme
 
 Built for Stellar Hacks: Full Orbit. Work started 2026-12-15.
 
-## Try it
+## Live demo
+
+**https://choiwjun.github.io/orbit-ledger/** ([mainnet](https://choiwjun.github.io/orbit-ledger/?network=mainnet), [our demo channel's recipient](https://choiwjun.github.io/orbit-ledger/?network=testnet&to=GA33XL34YQ7GA5TTP4B54DJYWC523W4BQNMN3RPZKS5SD25QR3AD37KY))
+
+This is a static copy of the page, hosted on GitHub Pages. `.github/workflows/pages.yml` runs `npm run build:site` on every push and every 6 hours. The build calls the same API code as `npm run dev` and saves each answer to `api/*.json`. The page shows the snapshot time at the top. If a scheduled build fails, the last snapshot stays up. For data from this minute, run it locally.
+
+## Run it locally
 
 Needs Node 20 or newer. You do not need keys or accounts.
 
