@@ -8,7 +8,8 @@
     "dev": "node src/server.js",
     "test": "node --test",
     "scan": "node scripts/scan.mjs",
-    "archive": "node scripts/archive.mjs"
+    "archive": "node scripts/archive.mjs",
+    "build:site": "node scripts/build-site.mjs"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0",
