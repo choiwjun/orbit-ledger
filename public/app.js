@@ -1,0 +1,183 @@
+// orbit-ledger page. Reads /api/channels and /api/x402; every amount links to its transaction.
+const DEMO_CHANNEL = 'CCZ6GSKQ4X2NG6AFTMFIEV6H5VPXPX4BAVJC2IMIGJ3LO6S3P7T4NHTF';
+const params = new URLSearchParams(location.search);
+const network = params.get('network') === 'mainnet' ? 'mainnet' : 'testnet';
+const $ = sel => document.querySelector(sel);
+
+// h('a', {href}, 'text', child…): build DOM without innerHTML (chain data is untrusted text).
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false));
+  return el;
+}
+
+function units(amount, decimals = 7) {
+  if (amount === null || amount === undefined) return '?';
+  let v = BigInt(amount); const neg = v < 0n; if (neg) v = -v;
+  const base = 10n ** BigInt(decimals);
+  const frac = (v % base).toString().padStart(decimals, '0').replace(/0+$/, '');
+  return `${neg ? '−' : ''}${(v / base).toLocaleString('en-US')}${frac ? '.' + frac : ''}`;
+}
+const short = a => a ? `${a.slice(0, 4)}…${a.slice(-4)}` : '?';
+const duration = s => s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`;
+const num = n => n.toLocaleString('en-US');
+
+let explorer = '';
+const txA = (hash, text) => h('a', { href: `${explorer}/tx/${hash}`, target: '_blank', rel: 'noopener', title: `transaction ${hash}` }, text);
+const acctA = a => a ? h('a', { href: `${explorer}/${a.startsWith('C') ? 'contract' : 'account'}/${a}`, target: '_blank', rel: 'noopener', title: a, class: 'addr' }, short(a)) : '?';
+
+async function getJson(path) {
+  const r = await fetch(path);
+  const body = await r.json();
+  if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
+  return body;
+}
+
+function card(value, label, href, extra) {
+  return h('div', { class: 'card' }, h(href ? 'a' : 'span', { class: 'big', href }, value), h('span', { class: 'label' }, label), extra);
+}
+
+// ---------- MPP channels ----------
+function moneyCell(ref, total, token) {
+  // ref: one transaction (deposit) or a list of them (settled/refunded); the amount links to it.
+  const txs = Array.isArray(ref) ? ref : ref ? [ref] : [];
+  const text = `${units(total, token.decimals)}${token.symbol ? ' ' + token.symbol : ''}`;
+  if (!txs.length) return h('td', { class: 'num' + (BigInt(total ?? 0) ? '' : ' dim') }, total === null ? '?' : text);
+  if (txs.length === 1) return h('td', { class: 'num' }, txA(txs[0].txHash, text));
+  return h('td', { class: 'num' }, text, h('span', { class: 'txlist' }, txs.map((t, i) => txA(t.txHash, `#${i + 1}`))));
+}
+
+const ledgers = n => `${num(n)} ledger${n === 1 ? '' : 's'}`;
+
+function refundCell(c) {
+  if (c.state === 'open') return h('td', {}, h('span', { class: 'dim' }, `${ledgers(c.refundWaitingPeriod ?? 0)} after a close_start`));
+  const closeLink = txA(c.close.txHash, `close @ ${num(c.close.effectiveAtLedger)}`);
+  if (c.state === 'closing') return h('td', { class: 'warn' }, `in ${ledgers(c.ledgersLeft)} ≈ ${duration(c.secondsLeft)} `, closeLink);
+  if (c.state === 'refundable') return h('td', { class: 'warn' }, 'now ', closeLink);
+  return h('td', {}, closeLink);
+}
+
+function timeline(c, token) {
+  const describe = e => {
+    const amt = e.value.amount !== undefined ? `${units(e.value.amount, token.decimals)} ${token.symbol ?? ''}` : '';
+    return { open: `opened with ${amt}, refund wait ${ledgers(Number(e.value.refund_waiting_period))}`, withdraw: `recipient received ${amt}`,
+      close: `close effective at ledger ${num(Number(e.value.effective_at_ledger))}`, refund: `funder took back ${amt}` }[e.type];
+  };
+  return h('ol', { class: 'timeline' }, c.events.map(e =>
+    h('li', {}, h('b', {}, e.type), ` ledger ${num(e.ledger)} · ${e.closedAt.replace('T', ' ').replace('Z', '')} UTC · ${describe(e)} · `, txA(e.txHash, e.txHash.slice(0, 12) + '…'))));
+}
+
+function channelRows(c, tokens) {
+  const token = tokens[c.token] ?? { decimals: 7, symbol: null };
+  const open = c.contract === DEMO_CHANNEL || c.contract === params.get('contract');
+  const details = h('tr', { class: 'details', hidden: !open }, h('td', { colspan: 8 },
+    timeline(c, token),
+    c.untrackedDeposits && BigInt(c.untrackedDeposits) > 0n ? h('p', { class: 'note' }, `${units(c.untrackedDeposits, token.decimals)} ${token.symbol ?? ''} came in without an event (top_up or a direct transfer), so it has no transaction link here.`) : null,
+    c.deposit ? null : h('p', { class: 'note' }, 'The open event is older than the data we have; from/to/token were read from the contract.'),
+    h('p', { class: 'note' }, 'Balance is read live from the contract (balance()).')));
+  const row = h('tr', { class: `ch ${c.atRisk ? 'risk' : ''}`, onclick: e => { if (e.target.tagName !== 'A') details.hidden = !details.hidden; } },
+    h('td', {}, acctA(c.contract), c.contract === DEMO_CHANNEL ? h('span', { class: 'pill demo' }, 'our demo') : null),
+    h('td', {}, h('span', { class: `pill ${c.state}` }, c.state)),
+    moneyCell(c.deposit, c.deposit?.amount ?? null, token),
+    moneyCell(c.settled.txs, c.settled.amount, token),
+    moneyCell(c.refunded.txs, c.refunded.amount, token),
+    h('td', { class: 'num' }, c.balance === null ? '?' : `${units(c.balance, token.decimals)} ${token.symbol ?? ''}`),
+    refundCell(c),
+    h('td', {}, acctA(c.from), ' → ', acctA(c.to)));
+  return [row, details];
+}
+
+async function loadChannels() {
+  const to = params.get('to');
+  $('#to').value = to ?? '';
+  let snap;
+  try { snap = await getJson(`/api/channels?network=${network}${to ? `&to=${encodeURIComponent(to)}` : ''}`); }
+  catch (e) { $('#mpp-headline').replaceChildren(h('p', { class: 'error' }, `Could not load channels: ${e.message}`)); return; }
+  explorer = snap.explorer;
+  const states = {};
+  for (const c of snap.channels) states[c.state] = (states[c.state] ?? 0) + 1;
+  const total = to ? null : snap.channels.length;
+  $('#mpp-headline').replaceChildren(
+    card(num(snap.channelContractsInWindow), 'real channel contracts in the RPC window', '#channels',
+      total !== null && total !== snap.channelContractsInWindow ? h('span', { class: 'label' }, `${num(total)} shown, incl. saved ones older than the window`) : null),
+    card(num(snap.topicOnlyContracts), 'contracts that only share the event names'),
+    card(num(snap.topicEvents), `matching events, ledgers ${num(snap.window.fromLedger)}–${num(snap.window.toLedger)}`),
+    card(Object.entries(states).map(([s, n]) => `${n} ${s}`).join(' · ') || '—', 'channel states', '#channels'),
+  );
+  if (snap.staleBecause) $('#mpp-headline').append(h('p', { class: 'error' }, `Showing earlier data: ${snap.staleBecause}`));
+  if (to) {
+    $('#seller-result').replaceChildren(snap.channels.length
+      ? `${snap.channels.length} channel(s) pay ${short(to)}. ${snap.atRisk} can be refunded away now or soon (close started, money still inside).`
+      : `No channel pays ${short(to)} in the data we have.`);
+  } else {
+    $('#seller-result').replaceChildren(network === 'testnet' ? h('a', { href: `?network=testnet&to=GA33XL34YQ7GA5TTP4B54DJYWC523W4BQNMN3RPZKS5SD25QR3AD37KY` }, 'Try it with the recipient of our demo channel') : '');
+  }
+  const list = [...snap.channels].sort((a, b) => (b.contract === DEMO_CHANNEL) - (a.contract === DEMO_CHANNEL));
+  $('#channels tbody').replaceChildren(...(list.length
+    ? list.flatMap(c => channelRows(c, snap.tokens))
+    : [h('tr', {}, h('td', { colspan: 8, class: 'empty' }, `No payment channel on ${network} in ledgers ${num(snap.window.fromLedger)}–${num(snap.window.toLedger)}.`))]));
+}
+
+// ---------- x402 ----------
+const LABEL_TEXT = { 'x402-confirmed': 'x402 confirmed', 'x402-likely': 'x402 likely', 'not-x402': 'not x402', noise: 'test/noise' };
+let x402Filter = 'all';
+
+function renderX402Txs(snap) {
+  const keyOf = t => t.noise ? 'noise' : t.label;
+  const rows = snap.txs.filter(t => x402Filter === 'all' || keyOf(t) === x402Filter).slice(0, 300);
+  $('#x402-txs tbody').replaceChildren(...rows.map(t => h('tr', {},
+    h('td', {}, t.createdAt.replace('T', ' ').replace('Z', '')),
+    h('td', {}, h('span', { class: `pill ${keyOf(t)}` }, LABEL_TEXT[keyOf(t)]), t.noise ? h('span', { class: 'dim' }, ` ${t.noise}`) : null),
+    h('td', {}, t.facilitator ?? '—'),
+    h('td', { class: 'num' }, t.amount !== undefined ? txA(t.hash, `${units(t.amount, t.decimals)} ${t.symbol ?? short(t.asset)}`) : '—'),
+    h('td', {}, t.from ? [acctA(t.from), ' → ', acctA(t.to)] : '—'),
+    h('td', {}, txA(t.hash, t.hash.slice(0, 10) + '…')))));
+  for (const b of document.querySelectorAll('#x402-filter button')) b.classList.toggle('on', b.dataset.k === x402Filter);
+}
+
+async function loadX402() {
+  let snap;
+  try { snap = await getJson(`/api/x402?network=${network}`); }
+  catch (e) { $('#x402-headline').replaceChildren(h('p', { class: 'error' }, `Could not load x402 data: ${e.message}`)); return; }
+  explorer = snap.explorer;
+  const c = snap.counts;
+  const noise = c['x402-confirmed'].noise + c['x402-likely'].noise;
+  const pick = k => () => { x402Filter = k; renderX402Txs(snap); $('#x402-txs').scrollIntoView({ behavior: 'smooth' }); };
+  const filterCard = (k, value, label) => h('div', { class: 'card' }, h('button', { class: 'big linkish', onclick: pick(k) }, num(value)), h('span', { class: 'label' }, label));
+  $('#x402-headline').replaceChildren(
+    filterCard('x402-confirmed', c['x402-confirmed'].payments, 'x402 confirmed payments'),
+    filterCard('x402-likely', c['x402-likely'].payments, 'x402 likely'),
+    filterCard('noise', noise, 'test/noise (self-transfer, dust)'),
+    filterCard('not-x402', c['not-x402'].total, 'not x402'),
+    ...snap.totals.map(t => h('div', { class: 'card' }, h('button', { class: 'big linkish', onclick: pick('x402-confirmed') }, `${units(t.amount, t.decimals)} ${t.symbol ?? short(t.asset)}`),
+      h('span', { class: 'label' }, `confirmed volume in ${num(t.count)} payments`))),
+  );
+  $('#facilitators tbody').replaceChildren(...snap.facilitators.map(f => h('tr', {},
+    h('td', {}, f.id), h('td', {}, acctA(f.account)), h('td', {}, f.role),
+    h('td', { class: 'num' }, f.error ? h('span', { class: 'error' }, f.error) : `${num(f.fetched)}${f.oldest ? ` since ${f.oldest.slice(0, 10)}` : ''}`),
+    h('td', {}, h('a', { href: f.source, target: '_blank', rel: 'noopener' }, new URL(f.source).hostname), h('div', { class: 'dim small' }, f.evidence)))));
+  if (!snap.facilitators.length) $('#facilitators tbody').append(h('tr', {}, h('td', { colspan: 5, class: 'empty' }, `No verified facilitator account for ${network}.`)));
+  $('#x402-filter').replaceChildren(...['all', 'x402-confirmed', 'x402-likely', 'noise', 'not-x402'].map(k =>
+    h('button', { 'data-k': k, onclick: () => { x402Filter = k; renderX402Txs(snap); } }, k === 'all' ? 'all' : LABEL_TEXT[k])));
+  renderX402Txs(snap);
+}
+
+// ---------- wiring ----------
+for (const b of document.querySelectorAll('#networks button')) {
+  b.classList.toggle('on', b.dataset.network === network);
+  b.addEventListener('click', () => { location.search = `?network=${b.dataset.network}`; });
+}
+$('#api-channels').href = `/api/channels?network=${network}`;
+$('#api-x402').href = `/api/x402?network=${network}`;
+$('#seller').addEventListener('submit', e => {
+  e.preventDefault();
+  const to = $('#to').value.trim();
+  location.search = `?network=${network}${to ? `&to=${encodeURIComponent(to)}` : ''}`;
+});
+$('#seller-clear').addEventListener('click', () => { location.search = `?network=${network}`; });
+loadChannels();
+loadX402();
