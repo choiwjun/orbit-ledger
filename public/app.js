@@ -51,6 +51,15 @@ function moneyCell(ref, total, token) {
   return h('td', { class: 'num' }, text, h('span', { class: 'txlist' }, txs.map((t, i) => txA(t.txHash, `#${i + 1}`))));
 }
 
+// Money that came in by top_up or a plain transfer has no event; show it next to the opening deposit
+// so that deposit + untracked = settled + refunded + balance can be read off the row.
+function depositCell(c, token) {
+  const cell = moneyCell(c.deposit, c.deposit?.amount ?? null, token);
+  const extra = c.untrackedDeposits ? BigInt(c.untrackedDeposits) : 0n;
+  if (extra > 0n) cell.append(h('span', { class: 'dim' }, ` + ${units(c.untrackedDeposits, token.decimals)} (no event)`));
+  return cell;
+}
+
 const ledgers = n => `${num(n)} ledger${n === 1 ? '' : 's'}`;
 
 function refundCell(c) {
@@ -82,7 +91,7 @@ function channelRows(c, tokens) {
   const row = h('tr', { class: `ch ${c.atRisk ? 'risk' : ''}`, onclick: e => { if (e.target.tagName !== 'A') details.hidden = !details.hidden; } },
     h('td', {}, acctA(c.contract), c.contract === DEMO_CHANNEL ? h('span', { class: 'pill demo' }, 'our demo') : null),
     h('td', {}, h('span', { class: `pill ${c.state}` }, c.state)),
-    moneyCell(c.deposit, c.deposit?.amount ?? null, token),
+    depositCell(c, token),
     moneyCell(c.settled.txs, c.settled.amount, token),
     moneyCell(c.refunded.txs, c.refunded.amount, token),
     h('td', { class: 'num' }, c.balance === null ? '?' : `${units(c.balance, token.decimals)} ${token.symbol ?? ''}`),
@@ -101,13 +110,13 @@ async function loadChannels() {
   const states = {};
   for (const c of snap.channels) states[c.state] = (states[c.state] ?? 0) + 1;
   const total = to ? null : snap.channels.length;
-  $('#mpp-headline').replaceChildren(
+  $('#mpp-headline').replaceChildren(...[
     card(num(snap.channelContractsInWindow), 'real channel contracts in the RPC window', '#channels',
       total !== null && total !== snap.channelContractsInWindow ? h('span', { class: 'label' }, `${num(total)} shown, incl. saved ones older than the window`) : null),
     card(num(snap.topicOnlyContracts), 'contracts that only share the event names'),
     card(num(snap.topicEvents), `matching events, ledgers ${num(snap.window.fromLedger)}–${num(snap.window.toLedger)}`),
-    card(Object.entries(states).map(([s, n]) => `${n} ${s}`).join(' · ') || '—', 'channel states', '#channels'),
-  );
+    snap.channels.length ? card(Object.entries(states).map(([s, n]) => `${n} ${s}`).join(' · '), 'channel states', '#channels') : null,
+  ].filter(Boolean));
   if (snap.staleBecause) $('#mpp-headline').append(h('p', { class: 'error' }, `Showing earlier data: ${snap.staleBecause}`));
   if (to) {
     $('#seller-result').replaceChildren(snap.channels.length
