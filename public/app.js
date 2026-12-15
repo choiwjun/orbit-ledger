@@ -91,7 +91,7 @@ function channelRows(c, tokens) {
     timeline(c, token),
     c.untrackedDeposits && BigInt(c.untrackedDeposits) > 0n ? h('p', { class: 'note' }, `${units(c.untrackedDeposits, token.decimals)} ${token.symbol ?? ''} came in without an event (top_up or a direct transfer), so it has no transaction link here.`) : null,
     c.deposit ? null : h('p', { class: 'note' }, 'The open event is older than the data we have; from/to/token were read from the contract.'),
-    h('p', { class: 'note' }, 'Balance is read live from the contract (balance()).')));
+    h('p', { class: 'note' }, SNAPSHOT ? `Balance was read from the contract (balance()) at the snapshot time, ${SNAPSHOT.replace('T', ' ').replace('Z', ' UTC')}.` : 'Balance is read live from the contract (balance()).')));
   const row = h('tr', { class: `ch ${c.atRisk ? 'risk' : ''}`, onclick: e => { if (e.target.tagName !== 'A') details.hidden = !details.hidden; } },
     h('td', {}, acctA(c.contract), c.contract === DEMO_CHANNEL ? h('span', { class: 'pill demo' }, 'our demo') : null),
     h('td', {}, h('span', { class: `pill ${c.state}` }, c.state)),
