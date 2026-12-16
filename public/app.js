@@ -173,7 +173,7 @@ async function loadX402() {
   const pick = k => () => { x402Filter = k; renderX402Txs(snap); $('#x402-txs').scrollIntoView({ behavior: 'smooth' }); };
   const filterCard = (k, value, label) => h('div', { class: 'card' }, h('button', { class: 'big linkish', onclick: pick(k) }, num(value)), h('span', { class: 'label' }, label));
   $('#x402-headline').replaceChildren(
-    filterCard('x402-confirmed', c['x402-confirmed'].payments, 'x402 confirmed payments'),
+    filterCard('x402-confirmed', c['x402-confirmed'].payments, `x402 confirmed payments in the newest ${num(snap.perAccountLimit)} txs per account`),
     filterCard('x402-likely', c['x402-likely'].payments, 'x402 likely'),
     filterCard('noise', noise, 'test/noise (self-transfer, dust)'),
     filterCard('not-x402', c['not-x402'].total, 'not x402'),
@@ -198,7 +198,7 @@ for (const b of document.querySelectorAll('#networks button')) {
 $('#api-channels').href = apiUrl('channels');
 $('#api-x402').href = apiUrl('x402');
 if (SNAPSHOT) $('header').append(h('p', { class: 'note' },
-  `Snapshot of ${SNAPSHOT.replace('T', ' ').replace('Z', ' UTC')}, rebuilt every 6 hours. For data from this minute, clone the repo and run `, h('code', {}, 'npm run dev'), '.'));
+  `Snapshot of ${SNAPSHOT.replace('T', ' ').replace('Z', ' UTC')}, rebuilt on every push and by a build scheduled every 6 hours (GitHub can delay or skip scheduled runs, so check this time). For data from this minute, clone the repo and run `, h('code', {}, 'npm run dev'), '.'));
 $('#seller').addEventListener('submit', e => {
   e.preventDefault();
   const to = $('#to').value.trim();
