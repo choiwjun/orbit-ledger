@@ -213,10 +213,17 @@ npm run archive -- testnet    # update data/channels-testnet.json
 
 ## Prior work
 
-[Vellar explorer](https://github.com/Vellar-Wallet/vellar-explorer) ([live](https://vellar-explorer.vercel.app)) already indexes x402 payments on Stellar. orbit-ledger does not try to replace it. These parts are new:
+Other projects already show agent payments on Stellar, and orbit-ledger does not try to replace them:
 
-- **MPP channels:** the life of each channel, and what a seller is about to lose.
-- **Who settled an x402 payment:** each known facilitator account, with its source.
+- [Vellar explorer](https://github.com/Vellar-Wallet/vellar-explorer) ([live](https://vellar-explorer.vercel.app)) indexes x402 payments.
+- [Agent Payments Tracker](https://github.com/Ivylegend/agents-payment-tracker) indexes x402 and MPP payments on testnet and mainnet into a database, and detects when an MPP channel closes.
+- [Orbit Lens](https://github.com/stellarlumens29/orbit-lens-stellar) scans recent mainnet operations for likely agent payments and adds a spending-policy check for the paying agent.
+
+They answer "what was paid?". orbit-ledger starts from a different question, asked by the seller: **"what can I still lose?"** We read the code of Agent Payments Tracker and Orbit Lens on 2026-12-19 and found no refund warning in either. What orbit-ledger adds:
+
+- **A warning before the refund:** for one seller address, every channel where the buyer has started to close and money is still inside, with the amount at risk and the time left to withdraw.
+- **The whole life of a channel:** open, withdraw, close and refund, kept only for contracts that answer `refund_waiting_period()`.
+- **Who settled an x402 payment:** facilitator accounts for both on-chain shapes (inner signer and fee-bump payer), each with its public source, plus a separate test/noise label.
 
 ## License
 
