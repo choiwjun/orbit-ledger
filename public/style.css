@@ -14,6 +14,10 @@ a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 code { background: var(--panel); padding: 1px 4px; border-radius: 4px; font-size: 13px; }
 .tag, .note, .dim { color: var(--dim); }
+.lead { font-size: 17px; max-width: 900px; margin: 10px 0 0; }
+#summary-cards .card { min-width: 240px; max-width: 420px; }
+td.fromto { line-height: 1.35; }
+tr.more td { text-align: center; padding: 12px; }
 .note { font-size: 13px; max-width: 900px; }
 .small { font-size: 12px; white-space: normal; max-width: 42ch; }
 nav { margin: 14px 0 0; display: flex; gap: 8px; }

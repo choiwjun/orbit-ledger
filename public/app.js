@@ -1,7 +1,13 @@
 // orbit-ledger page. Reads /api/channels and /api/x402; every amount links to its transaction.
 // On the static site (<html data-snapshot>) it reads the saved api/*.json snapshot instead.
 const SNAPSHOT = document.documentElement.dataset.snapshot ?? null;
+// Our testnet channels: the first ran its whole life (refunded); the second is closing and is never refunded,
+// so the warning has a live example. OURS order = pin order.
 const DEMO_CHANNEL = 'CCZ6GSKQ4X2NG6AFTMFIEV6H5VPXPX4BAVJC2IMIGJ3LO6S3P7T4NHTF';
+const WARN_CHANNEL = 'CCHVG3DNGB5UJZWCHPTTWLVUFUSRLTZSUMF3TMBHJIQIFTEORZQABV43';
+const WARN_SELLER = 'GAPDGDECK5JVRZSXRSXS7LMKIB64IGKSZ6UKXAGHPQSGOLCVZ3CM222U';
+const OURS = [WARN_CHANNEL, DEMO_CHANNEL];
+const ROWS_FIRST = 12;
 const params = new URLSearchParams(location.search);
 const network = params.get('network') === 'mainnet' ? 'mainnet' : 'testnet';
 const $ = sel => document.querySelector(sel);
@@ -32,7 +38,7 @@ let explorer = '';
 const txA = (hash, text) => h('a', { href: `${explorer}/tx/${hash}`, target: '_blank', rel: 'noopener', title: `transaction ${hash}` }, text);
 const acctA = a => a ? h('a', { href: `${explorer}/${a.startsWith('C') ? 'contract' : 'account'}/${a}`, target: '_blank', rel: 'noopener', title: a, class: 'addr' }, short(a)) : '?';
 
-const apiUrl = kind => SNAPSHOT ? `api/${kind}-${network}.json` : `/api/${kind}?network=${network}`;
+const apiUrl = (kind, net = network) => SNAPSHOT ? `api/${kind}-${net}.json` : `/api/${kind}?network=${net}`;
 
 async function getJson(path) {
   const r = await fetch(path);
@@ -86,21 +92,21 @@ function timeline(c, token) {
 
 function channelRows(c, tokens) {
   const token = tokens[c.token] ?? { decimals: 7, symbol: null };
-  const open = c.contract === DEMO_CHANNEL || c.contract === params.get('contract');
+  const open = OURS.includes(c.contract) || c.contract === params.get('contract');
   const details = h('tr', { class: 'details', hidden: !open }, h('td', { colspan: 8 },
     timeline(c, token),
     c.untrackedDeposits && BigInt(c.untrackedDeposits) > 0n ? h('p', { class: 'note' }, `${units(c.untrackedDeposits, token.decimals)} ${token.symbol ?? ''} came in without an event (top_up or a direct transfer), so it has no transaction link here.`) : null,
     c.deposit ? null : h('p', { class: 'note' }, 'The open event is older than the data we have; from/to/token were read from the contract.'),
     h('p', { class: 'note' }, SNAPSHOT ? `Balance was read from the contract (balance()) at the snapshot time, ${SNAPSHOT.replace('T', ' ').replace('Z', ' UTC')}.` : 'Balance is read live from the contract (balance()).')));
   const row = h('tr', { class: `ch ${c.atRisk ? 'risk' : ''}`, onclick: e => { if (e.target.tagName !== 'A') details.hidden = !details.hidden; } },
-    h('td', {}, acctA(c.contract), c.contract === DEMO_CHANNEL ? h('span', { class: 'pill demo' }, 'our demo') : null),
+    h('td', {}, acctA(c.contract), OURS.includes(c.contract) ? h('span', { class: 'pill demo' }, 'our demo') : null),
     h('td', {}, h('span', { class: `pill ${c.state}` }, c.state)),
     depositCell(c, token),
     moneyCell(c.settled.txs, c.settled.amount, token),
     moneyCell(c.refunded.txs, c.refunded.amount, token),
     h('td', { class: 'num' }, c.balance === null ? '?' : `${units(c.balance, token.decimals)} ${token.symbol ?? ''}`),
     refundCell(c),
-    h('td', {}, acctA(c.from), ' → ', acctA(c.to)));
+    h('td', { class: 'fromto' }, acctA(c.from), h('br'), '→ ', acctA(c.to)));
   return [row, details];
 }
 
@@ -138,12 +144,41 @@ async function loadChannels() {
       ? `${snap.channels.length} channel(s) pay ${short(to)}. ${snap.atRisk} can be refunded away now or soon (close started, money still inside).`
       : `No channel pays ${short(to)} in the data we have.`);
   } else {
-    $('#seller-result').replaceChildren(network === 'testnet' ? h('a', { href: `?network=testnet&to=GA33XL34YQ7GA5TTP4B54DJYWC523W4BQNMN3RPZKS5SD25QR3AD37KY` }, 'Try it with the recipient of our demo channel') : '');
+    $('#seller-result').replaceChildren(network === 'testnet' ? h('a', { href: `?network=testnet&to=${WARN_SELLER}` }, 'Try it with the seller of our closing demo channel') : '');
   }
-  const list = [...snap.channels].sort((a, b) => (b.contract === DEMO_CHANNEL) - (a.contract === DEMO_CHANNEL));
-  $('#channels tbody').replaceChildren(...(list.length
-    ? list.flatMap(c => channelRows(c, snap.tokens))
-    : [h('tr', {}, h('td', { colspan: 8, class: 'empty' }, `No payment channel on ${network} in ledgers ${num(snap.window.fromLedger)}–${num(snap.window.toLedger)}.`))]));
+  // Ours first, then channels at risk (soonest first), then the rest in API order (newest activity first).
+  const pin = c => { const i = OURS.indexOf(c.contract); return i < 0 ? OURS.length : i; };
+  const risk = c => c.atRisk ? c.ledgersLeft : Infinity;
+  const list = [...snap.channels].sort((a, b) => pin(a) - pin(b) || risk(a) - risk(b));
+  const body = $('#channels tbody');
+  if (!list.length) {
+    body.replaceChildren(h('tr', {}, h('td', { colspan: 8, class: 'empty' }, `No payment channel on ${network} in ledgers ${num(snap.window.fromLedger)}–${num(snap.window.toLedger)}.`)));
+    return;
+  }
+  const cut = list.length > ROWS_FIRST + 3 ? ROWS_FIRST : list.length;
+  body.replaceChildren(...list.slice(0, cut).flatMap(c => channelRows(c, snap.tokens)));
+  if (cut < list.length) {
+    const more = h('tr', { class: 'more' }, h('td', { colspan: 8 }, h('button', { type: 'button', onclick: () => {
+      more.replaceWith(...list.slice(cut).flatMap(c => channelRows(c, snap.tokens)));
+    } }, `Show all ${num(list.length)} channels`)));
+    body.append(more);
+  }
+}
+
+// ---------- summary at the top: two totals, both read from the same JSON as the sections below ----------
+async function loadSummary() {
+  const [ch, x] = await Promise.allSettled([getJson(apiUrl('channels', 'testnet')), getJson(apiUrl('x402', 'mainnet'))]);
+  const cards = [];
+  if (ch.status === 'fulfilled') {
+    const atRisk = ch.value.channels.filter(c => c.atRisk).length;
+    cards.push(card(num(ch.value.channels.length), `real payment channels on testnet; ${num(atRisk)} can be refunded away now or soon`, '?network=testnet#channels'));
+  }
+  if (x.status === 'fulfilled') {
+    const usdc = x.value.totals.find(t => t.symbol === 'USDC');
+    cards.push(card(num(x.value.counts['x402-confirmed'].payments),
+      `confirmed x402 payments on mainnet${usdc ? ` (${units(usdc.amount, usdc.decimals)} USDC)` : ''}, newest ${num(x.value.perAccountLimit)} txs per facilitator account`, '?network=mainnet#x402'));
+  }
+  $('#summary-cards').replaceChildren(...cards);
 }
 
 // ---------- x402 ----------
@@ -170,16 +205,23 @@ async function loadX402() {
   explorer = snap.explorer;
   const c = snap.counts;
   const noise = c['x402-confirmed'].noise + c['x402-likely'].noise;
+  // USDC and XLM get their own card; the many one-off test tokens share one.
+  const MAIN = ['USDC', 'XLM'];
+  const mainTotals = snap.totals.filter(t => MAIN.includes(t.symbol));
+  const otherTotals = snap.totals.filter(t => !MAIN.includes(t.symbol));
   const pick = k => () => { x402Filter = k; renderX402Txs(snap); $('#x402-txs').scrollIntoView({ behavior: 'smooth' }); };
   const filterCard = (k, value, label) => h('div', { class: 'card' }, h('button', { class: 'big linkish', onclick: pick(k) }, num(value)), h('span', { class: 'label' }, label));
-  $('#x402-headline').replaceChildren(
+  $('#x402-headline').replaceChildren(...[
     filterCard('x402-confirmed', c['x402-confirmed'].payments, `x402 confirmed payments in the newest ${num(snap.perAccountLimit)} txs per account`),
     filterCard('x402-likely', c['x402-likely'].payments, 'x402 likely'),
     filterCard('noise', noise, 'test/noise (self-transfer, dust)'),
     filterCard('not-x402', c['not-x402'].total, 'not x402'),
-    ...snap.totals.map(t => h('div', { class: 'card' }, h('button', { class: 'big linkish', onclick: pick('x402-confirmed') }, `${units(t.amount, t.decimals)} ${t.symbol ?? short(t.asset)}`),
+    ...mainTotals.map(t => h('div', { class: 'card' }, h('button', { class: 'big linkish', onclick: pick('x402-confirmed') }, `${units(t.amount, t.decimals)} ${t.symbol ?? short(t.asset)}`),
       h('span', { class: 'label' }, `confirmed volume in ${num(t.count)} payments`))),
-  );
+    otherTotals.length ? h('div', { class: 'card', title: otherTotals.map(t => `${t.symbol ?? short(t.asset)} ${short(t.asset)}: ${units(t.amount, t.decimals)} in ${t.count}`).join('\n') },
+      h('button', { class: 'big linkish', onclick: pick('x402-confirmed') }, `${num(otherTotals.length)} other ${network === 'testnet' ? 'test ' : ''}tokens`),
+      h('span', { class: 'label' }, `confirmed volume in ${num(otherTotals.reduce((s, t) => s + t.count, 0))} payments (hover for each)`)) : null,
+  ].filter(Boolean));
   $('#facilitators tbody').replaceChildren(...snap.facilitators.map(f => h('tr', {},
     h('td', {}, f.id), h('td', {}, acctA(f.account)), h('td', {}, f.role),
     h('td', { class: 'num' }, f.error ? h('span', { class: 'error' }, f.error) : `${num(f.fetched)}${f.oldest ? ` since ${f.oldest.slice(0, 10)}` : ''}`),
@@ -205,5 +247,6 @@ $('#seller').addEventListener('submit', e => {
   location.search = `?network=${network}${to ? `&to=${encodeURIComponent(to)}` : ''}`;
 });
 $('#seller-clear').addEventListener('click', () => { location.search = `?network=${network}`; });
+loadSummary();
 loadChannels();
 loadX402();
