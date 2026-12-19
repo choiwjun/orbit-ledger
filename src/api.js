@@ -32,20 +32,24 @@ const STATIC = {
 
 class BadRequest extends Error {}
 
-const isAddress = a => StrKey.isValidEd25519PublicKey(a) || StrKey.isValidContract(a);
+export const isAddress = a => StrKey.isValidEd25519PublicKey(a) || StrKey.isValidContract(a);
+
+// /api/channels?to=&contract= on a snapshot. Also used by `npm run check`.
+export function channelsView(snap, { to = null, contract = null } = {}) {
+  if (to !== null && !isAddress(to)) throw new BadRequest('to must be a G… or C… address');
+  if (contract !== null && !StrKey.isValidContract(contract)) throw new BadRequest('contract must be a C… address');
+  let list = snap.channels;
+  if (to) list = channelsForRecipient(list, to);
+  if (contract) list = list.filter(c => c.contract === contract);
+  return { ...snap, ...(to && { to, atRisk: list.filter(c => c.atRisk).length }), channels: list };
+}
 
 // channels[network](), x402[network](): cached loaders returning the snapshots.
 export function createHandler({ channels, x402 }) {
   const routes = {
     async '/api/channels'(q, network) {
       const snap = await channels[network]();
-      const to = q.get('to'), contract = q.get('contract');
-      if (to !== null && !isAddress(to)) throw new BadRequest('to must be a G… or C… address');
-      if (contract !== null && !StrKey.isValidContract(contract)) throw new BadRequest('contract must be a C… address');
-      let list = snap.channels;
-      if (to) list = channelsForRecipient(list, to);
-      if (contract) list = list.filter(c => c.contract === contract);
-      return { ...snap, ...(to && { to, atRisk: list.filter(c => c.atRisk).length }), channels: list };
+      return channelsView(snap, { to: q.get('to'), contract: q.get('contract') });
     },
     async '/api/x402'(q, network) { return x402[network](); },
   };
