@@ -8,6 +8,8 @@ Built for Stellar Hacks: Full Orbit. Work started 2026-12-15.
 
 **https://choiwjun.github.io/orbit-ledger/** ([mainnet](https://choiwjun.github.io/orbit-ledger/?network=mainnet), [seller view with a live warning](https://choiwjun.github.io/orbit-ledger/?network=testnet&to=GAPDGDECK5JVRZSXRSXS7LMKIB64IGKSZ6UKXAGHPQSGOLCVZ3CM222U))
 
+Demo video: **https://youtu.be/AZI9cnqBFNE** (captions, no narration)
+
 This is a static copy of the page, hosted on GitHub Pages. `.github/workflows/pages.yml` runs `npm run build:site` on every push and on a schedule set to every 6 hours (GitHub can delay or skip scheduled runs). The build calls the same API code as `npm run dev` and saves each answer to `api/*.json`. The page shows the snapshot time at the top. If a scheduled build fails, the last snapshot stays up. For data from this minute, run it locally.
 
 ## How to run
