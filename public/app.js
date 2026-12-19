@@ -8,6 +8,7 @@ const WARN_CHANNEL = 'CCHVG3DNGB5UJZWCHPTTWLVUFUSRLTZSUMF3TMBHJIQIFTEORZQABV43';
 const WARN_SELLER = 'GAPDGDECK5JVRZSXRSXS7LMKIB64IGKSZ6UKXAGHPQSGOLCVZ3CM222U';
 const OURS = [WARN_CHANNEL, DEMO_CHANNEL];
 const ROWS_FIRST = 12;
+const TX_PAGE = 20;
 const params = new URLSearchParams(location.search);
 const network = params.get('network') === 'mainnet' ? 'mainnet' : 'testnet';
 const $ = sel => document.querySelector(sel);
@@ -152,7 +153,8 @@ async function loadChannels() {
   const list = [...snap.channels].sort((a, b) => pin(a) - pin(b) || risk(a) - risk(b));
   const body = $('#channels tbody');
   if (!list.length) {
-    body.replaceChildren(h('tr', {}, h('td', { colspan: 8, class: 'empty' }, `No payment channel on ${network} in ledgers ${num(snap.window.fromLedger)}–${num(snap.window.toLedger)}.`)));
+    body.replaceChildren(h('tr', {}, h('td', { colspan: 8, class: 'empty' }, `No payment channel on ${network} in ledgers ${num(snap.window.fromLedger)}–${num(snap.window.toLedger)}.`,
+      network === 'mainnet' && !to ? [h('br'), h('a', { href: `?network=testnet&to=${WARN_SELLER}` }, 'See the seller warning on testnet, with our closing demo channel →')] : null)));
     return;
   }
   const cut = list.length > ROWS_FIRST + 3 ? ROWS_FIRST : list.length;
@@ -183,11 +185,14 @@ async function loadSummary() {
 
 // ---------- x402 ----------
 const LABEL_TEXT = { 'x402-confirmed': 'x402 confirmed', 'x402-likely': 'x402 likely', 'not-x402': 'not x402', noise: 'test/noise' };
-let x402Filter = 'all';
+// Open on confirmed payments: on testnet most of the newest rows are not x402.
+let x402Filter = 'x402-confirmed';
+let x402Shown = TX_PAGE;
 
 function renderX402Txs(snap) {
   const keyOf = t => t.noise ? 'noise' : t.label;
-  const rows = snap.txs.filter(t => x402Filter === 'all' || keyOf(t) === x402Filter).slice(0, 300);
+  const all = snap.txs.filter(t => x402Filter === 'all' || keyOf(t) === x402Filter);
+  const rows = all.slice(0, x402Shown);
   $('#x402-txs tbody').replaceChildren(...rows.map(t => h('tr', {},
     h('td', {}, t.createdAt.replace('T', ' ').replace('Z', '')),
     h('td', {}, h('span', { class: `pill ${keyOf(t)}` }, LABEL_TEXT[keyOf(t)]), t.noise ? h('span', { class: 'dim' }, ` ${t.noise}`) : null),
@@ -195,6 +200,10 @@ function renderX402Txs(snap) {
     h('td', { class: 'num' }, t.amount !== undefined ? txA(t.hash, `${units(t.amount, t.decimals)} ${t.symbol ?? short(t.asset)}`) : '—'),
     h('td', {}, t.from ? [acctA(t.from), ' → ', acctA(t.to)] : '—'),
     h('td', {}, txA(t.hash, t.hash.slice(0, 10) + '…')))));
+  if (!all.length) $('#x402-txs tbody').append(h('tr', {}, h('td', { colspan: 6, class: 'empty' }, `No ${x402Filter === 'all' ? '' : LABEL_TEXT[x402Filter] + ' '}transactions in the data read.`)));
+  if (rows.length < all.length) $('#x402-txs tbody').append(h('tr', { class: 'more' }, h('td', { colspan: 6 }, h('button', { type: 'button', onclick: () => {
+    x402Shown += TX_PAGE; renderX402Txs(snap);
+  } }, `Show more (${num(rows.length)} of ${num(all.length)} shown)`))));
   for (const b of document.querySelectorAll('#x402-filter button')) b.classList.toggle('on', b.dataset.k === x402Filter);
 }
 
@@ -209,7 +218,7 @@ async function loadX402() {
   const MAIN = ['USDC', 'XLM'];
   const mainTotals = snap.totals.filter(t => MAIN.includes(t.symbol));
   const otherTotals = snap.totals.filter(t => !MAIN.includes(t.symbol));
-  const pick = k => () => { x402Filter = k; renderX402Txs(snap); $('#x402-txs').scrollIntoView({ behavior: 'smooth' }); };
+  const pick = k => () => { x402Filter = k; x402Shown = TX_PAGE; renderX402Txs(snap); $('#x402-txs').scrollIntoView({ behavior: 'smooth' }); };
   const filterCard = (k, value, label) => h('div', { class: 'card' }, h('button', { class: 'big linkish', onclick: pick(k) }, num(value)), h('span', { class: 'label' }, label));
   $('#x402-headline').replaceChildren(...[
     filterCard('x402-confirmed', c['x402-confirmed'].payments, `x402 confirmed payments in the newest ${num(snap.perAccountLimit)} txs per account`),
@@ -228,7 +237,7 @@ async function loadX402() {
     h('td', {}, h('a', { href: f.source, target: '_blank', rel: 'noopener' }, new URL(f.source).hostname), h('div', { class: 'dim small' }, f.evidence)))));
   if (!snap.facilitators.length) $('#facilitators tbody').append(h('tr', {}, h('td', { colspan: 5, class: 'empty' }, `No verified facilitator account for ${network}.`)));
   $('#x402-filter').replaceChildren(...['all', 'x402-confirmed', 'x402-likely', 'noise', 'not-x402'].map(k =>
-    h('button', { 'data-k': k, onclick: () => { x402Filter = k; renderX402Txs(snap); } }, k === 'all' ? 'all' : LABEL_TEXT[k])));
+    h('button', { 'data-k': k, onclick: () => { x402Filter = k; x402Shown = TX_PAGE; renderX402Txs(snap); } }, k === 'all' ? 'all' : LABEL_TEXT[k])));
   renderX402Txs(snap);
 }
 
