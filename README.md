@@ -64,6 +64,7 @@ Testnet uses `https://soroban-testnet.stellar.org`.
   | close | 6,248,473 | effective at 6,248,497 | `55eb6a31…` |
   | refund | 6,248,499 | 3.8 XLM back to the funder | `43b48489…` |
 
+- Mainnet has no payment channel in the window yet. The empty table links to the seller warning on testnet.
 - **Seller view:** enter a recipient (`to`) address to see only the channels that pay it. Channels that are `closing` or `refundable` with money still inside come first, soonest first. That is money the seller should claim before the funder takes it back. Try the seller of our closing demo channel: `?network=testnet&to=GAPDGDECK5JVRZSXRSXS7LMKIB64IGKSZ6UKXAGHPQSGOLCVZ3CM222U`.
 
 **x402 settlements:**
@@ -77,6 +78,7 @@ Testnet uses `https://soroban-testnet.stellar.org`.
   - a payment from an address to itself
   - dust: at most 0.0001 of the token
 - A facilitator table shows each account, its role, and the public source that ties it to the facilitator.
+- The transaction list opens on **x402 confirmed**, because most of the newest testnet rows are not x402. It shows 20 rows; **Show more** adds 20.
 
 ## Numbers (our run, 2026-12-19 about 01:03 UTC)
 
