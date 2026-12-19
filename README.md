@@ -1,12 +1,12 @@
 # orbit-ledger
 
-A map of agent payments on Stellar: **x402** settlements and **MPP one-way payment channels**. Every number on the page links to the transaction that moved the money.
+When an AI agent pays a seller through an MPP payment channel, the buyer can take back every coin the seller has not withdrawn once a close starts. orbit-ledger warns the seller in time. It also counts real **x402** agent payments. Every number on the page links to the transaction that moved the money.
 
 Built for Stellar Hacks: Full Orbit. Work started 2026-12-15.
 
 ## Live demo
 
-**https://choiwjun.github.io/orbit-ledger/** ([mainnet](https://choiwjun.github.io/orbit-ledger/?network=mainnet), [our demo channel's recipient](https://choiwjun.github.io/orbit-ledger/?network=testnet&to=GA33XL34YQ7GA5TTP4B54DJYWC523W4BQNMN3RPZKS5SD25QR3AD37KY))
+**https://choiwjun.github.io/orbit-ledger/** ([mainnet](https://choiwjun.github.io/orbit-ledger/?network=mainnet), [seller view with a live warning](https://choiwjun.github.io/orbit-ledger/?network=testnet&to=GAPDGDECK5JVRZSXRSXS7LMKIB64IGKSZ6UKXAGHPQSGOLCVZ3CM222U))
 
 This is a static copy of the page, hosted on GitHub Pages. `.github/workflows/pages.yml` runs `npm run build:site` on every push and on a schedule set to every 6 hours (GitHub can delay or skip scheduled runs). The build calls the same API code as `npm run dev` and saves each answer to `api/*.json`. The page shows the snapshot time at the top. If a scheduled build fails, the last snapshot stays up. For data from this minute, run it locally.
 
@@ -32,6 +32,8 @@ Testnet uses `https://soroban-testnet.stellar.org`.
 
 ## What you see
 
+**At the top:** one sentence on the problem, and two totals from the same JSON as the sections below: real payment channels on testnet (with how many are at risk now), and confirmed x402 payments on mainnet.
+
 **MPP payment channels** (testnet / mainnet toggle):
 
 - Headline cards:
@@ -43,7 +45,17 @@ Testnet uses `https://soroban-testnet.stellar.org`.
   - deposit, settled to the recipient, refunded to the funder, and live balance
   - when the funder can take the unsettled balance back
 - Each amount links to its transaction on stellar.expert. Click a row to see the channel's event timeline.
-- Our demo channel `CCZ6GSKQ…NHTF` is pinned first. Its full life is shown, with all four hashes:
+- The table shows our two channels first, then channels at risk, then the newest. It shows 12 rows; **Show all** opens the rest.
+- Our **closing** demo channel `CCHVG3DN…BV43` is pinned first. It is the live example of the warning: close has started, 3.8 XLM is still inside, and it is never refunded.
+
+  | Event | Ledger | Result | Tx |
+  |-|-|-|-|
+  | open | 6,313,189 | 5 XLM deposit, 518,400-ledger (about 30-day) refund wait | `16e5d20c…` |
+  | withdraw | 6,313,191 | 1.2 XLM to the seller | `39fa2c4f…` |
+  | close | 6,313,192 | effective at 6,831,592 (about 2027-01-17); then the buyer could take back the 3.8 XLM | `66a83f2a…` |
+
+  We extended the contract's storage TTL to about 2027-01-18. If the balance cannot be read after that, the page uses the balance from the events (deposit minus settled minus refunded), so the warning stays (`liveBalance ?? eventBalance` in `src/mpp/channels.js`; covered by `test/channels.test.js`).
+- Our first demo channel `CCZ6GSKQ…NHTF` comes second. Its full life is shown, with all four hashes:
 
   | Event | Ledger | Result | Tx |
   |-|-|-|-|
@@ -52,7 +64,7 @@ Testnet uses `https://soroban-testnet.stellar.org`.
   | close | 6,248,473 | effective at 6,248,497 | `55eb6a31…` |
   | refund | 6,248,499 | 3.8 XLM back to the funder | `43b48489…` |
 
-- **Seller view:** enter a recipient (`to`) address to see only the channels that pay it. Channels that are `closing` or `refundable` with money still inside come first, soonest first. That is money the seller should claim before the funder takes it back. Try the demo recipient: `?network=testnet&to=GA33XL34YQ7GA5TTP4B54DJYWC523W4BQNMN3RPZKS5SD25QR3AD37KY`.
+- **Seller view:** enter a recipient (`to`) address to see only the channels that pay it. Channels that are `closing` or `refundable` with money still inside come first, soonest first. That is money the seller should claim before the funder takes it back. Try the seller of our closing demo channel: `?network=testnet&to=GAPDGDECK5JVRZSXRSXS7LMKIB64IGKSZ6UKXAGHPQSGOLCVZ3CM222U`.
 
 **x402 settlements:**
 
@@ -60,12 +72,15 @@ Testnet uses `https://soroban-testnet.stellar.org`.
   - **x402 confirmed:** x402 shape, and a known facilitator signed the inner transaction or paid the fee-bump.
   - **x402 likely:** x402 shape, but no known facilitator signature.
   - **not x402**
+- USDC and XLM volume get one card each. The many one-off testnet tokens share one card (hover it for each token).
 - Test/noise is counted apart from real payments:
   - a payment from an address to itself
   - dust: at most 0.0001 of the token
 - A facilitator table shows each account, its role, and the public source that ties it to the facilitator.
 
-## Numbers (our runs, 2026-12-15 about 02:30 UTC)
+## Numbers (our run, 2026-12-19 about 01:03 UTC)
+
+The live demo shows newer numbers at its snapshot time. The tables below are one run of `npm run dev`.
 
 ### Why counting by event topic alone is wrong
 
@@ -73,10 +88,10 @@ Testnet uses `https://soroban-testnet.stellar.org`.
 
 | Network | Ledgers scanned | Topic matches | Contracts | Real channels |
 |-|-|-|-|-|
-| testnet | 6,134,651 – 6,255,609 | 1,555 | 210 | **47** (29 refunded, 18 open) |
-| mainnet | 65,881,177 – 66,002,137 | 32,747 | 22 | **0** |
+| testnet | 6,202,719 – 6,323,707 | 1,981 | 495 | **185** in the window; 190 shown with saved ones (142 refunded, 47 open, 1 closing) |
+| mainnet | 65,949,178 – 66,070,170 | 11,510 | 20 | **0** |
 
-On mainnet, none of the 22 contracts is a payment channel.
+On mainnet, none of the 20 contracts is a payment channel.
 
 The first version of this README said 21 testnet channels. That number was wrong. The old scanner stopped after 3 empty pages, but one `getEvents` page only covers about 10,000 ledgers. A quiet stretch therefore looked like the end of the data. The scanner now pages until the cursor reaches the latest ledger. A test with eleven empty pages in a row guards this (`test/index.test.js`).
 
@@ -84,14 +99,14 @@ The first version of this README said 21 testnet channels. That number was wrong
 
 | Network | Confirmed payments | Likely | Test/noise | Not x402 | Confirmed volume |
 |-|-|-|-|-|-|
-| testnet | 263 (Coinbase 200, OpenZeppelin 63) | 45 | 137 (OpenZeppelin self-transfers) | 155 | 12.5615 USDC in 240 payments, 22.1033557 XLM in 23 |
-| mainnet | 336 (rail402 305, OpenZeppelin 20, Vellar 11) | 0 | 207 (176 OpenZeppelin self-transfers, 31 rail402 dust) | 85 | 3.5971147 USDC in 336 payments |
+| testnet | 395 (Coinbase 195, OpenZeppelin 200) | 0 | 5 (Coinbase dust) | 200 | 14.0818975 USDC in 308 payments, 45.2819362 XLM in 53, 22 other test tokens in 34 |
+| mainnet | 359 (rail402 312, OpenZeppelin 36, Vellar 11) | 0 | 188 (157 OpenZeppelin self-transfers, 31 rail402 dust) | 90 | 3.6741147 USDC in 356 payments, 1.5 XLM in 3 |
 
 These counts cover only the newest 200 transactions of each account. The date range differs by account:
 
 - mainnet OpenZeppelin: since 2026-12-10
 - rail402: since 2026-11-04
-- Vellar: since 2026-09-13
+- Vellar: since 2026-09-13 (56 transactions in total)
 
 They are a recent sample, not all-time totals.
 
@@ -159,7 +174,7 @@ Fields of each `channels[]` item:
 - `inRpcWindow`
 
 ```sh
-curl 'http://localhost:8402/api/channels?network=testnet&contract=CCZ6GSKQ4X2NG6AFTMFIEV6H5VPXPX4BAVJC2IMIGJ3LO6S3P7T4NHTF'
+curl 'http://localhost:8402/api/channels?network=testnet&contract=CCHVG3DNGB5UJZWCHPTTWLVUFUSRLTZSUMF3TMBHJIQIFTEORZQABV43'
 curl 'http://localhost:8402/api/channels?network=mainnet'
 curl 'http://localhost:8402/api/x402?network=mainnet'
 ```
@@ -172,7 +187,7 @@ curl 'http://localhost:8402/api/x402?network=mainnet'
   3. Build each channel from its events: the deposit comes from the `open` event value, and a later close replaces an earlier one.
   4. Read `balance()` live.
   5. Later refreshes start at the last cursor.
-- **Archive** (`data/channels-testnet.json`): RPC keeps only about 7 days (120,960 ledgers), so the raw events of verified channels are saved here. The demo channel stays on the map after its events leave the window. `npm run archive` merges in new channels. The 2026-12-15 run saved 134 events from 47 channels.
+- **Archive** (`data/channels-testnet.json`): RPC keeps only about 7 days (120,960 ledgers), so the raw events of verified channels are saved here. The demo channels stay on the map after their events leave the window. `npm run archive` merges in new channels. The 2026-12-19 run saved 623 events from 190 channels.
 - **x402** (`src/x402/feed.js`): Horizon `/accounts/{id}/transactions` for each facilitator account (fee-bump transactions are included), then the classifier.
 - **Server:** plain `node:http`, static vanilla HTML/JS/CSS in `public/`. No new dependencies: the server and page use only `@stellar/stellar-sdk` and Node built-ins.
 
