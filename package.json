@@ -8,6 +8,7 @@
     "dev": "node src/server.js",
     "test": "node --test",
     "scan": "node scripts/scan.mjs",
+    "check": "node scripts/check.mjs",
     "archive": "node scripts/archive.mjs",
     "build:site": "node scripts/build-site.mjs"
   },

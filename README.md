@@ -4,6 +4,10 @@ When an AI agent pays a seller through an MPP payment channel, the buyer can tak
 
 Built for Stellar Hacks: Full Orbit. Work started 2026-12-15.
 
+## Who it is for
+
+Sellers who receive money over MPP payment channels, such as people who run a paid API or an agent service. Use it when a buyer starts closing a channel: from then on, every coin you have not withdrawn can go back to the buyer once the refund wait ends. Mainnet has no MPP channels yet (0 in the 7-day window), so real warnings only show on testnet today.
+
 ## Live demo
 
 **https://choiwjun.github.io/orbit-ledger/** ([mainnet](https://choiwjun.github.io/orbit-ledger/?network=mainnet), [seller view with a live warning](https://choiwjun.github.io/orbit-ledger/?network=testnet&to=GAPDGDECK5JVRZSXRSXS7LMKIB64IGKSZ6UKXAGHPQSGOLCVZ3CM222U))
@@ -202,6 +206,16 @@ npm run scan -- testnet       # print every verified channel and the counts
 npm run scan -- mainnet
 npm run archive -- testnet    # update data/channels-testnet.json
 ```
+
+Check from a terminal or cron (no server needed):
+
+```sh
+npm run -s check -- <seller G… or C… address> [testnet|mainnet]
+# prints one line per channel at risk: contract, unwithdrawn amount, time left
+# exit 1 = at least one channel at risk, 0 = none, 2 = lookup failed
+```
+
+Cron example (every 15 minutes, mail on risk if your cron sends output): `*/15 * * * * cd ~/orbit-ledger && npm run -s check -- G… testnet`
 
 `scripts/demo-channel.mjs` and `scripts/demo-x402.mjs` open a testnet channel and pay one x402 payment. They need two files, which must stay outside the repository:
 
