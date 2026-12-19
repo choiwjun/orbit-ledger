@@ -35,6 +35,6 @@ const html = (await readFile(pub('index.html'), 'utf8'))
   .replaceAll('href="/style.css"', 'href="style.css"').replaceAll('src="/app.js"', 'src="app.js"');
 if (!html.includes('data-snapshot')) throw new Error('index.html: <html lang="en"> not found');
 await writeFile(new URL('index.html', out), html);
-for (const f of ['app.js', 'style.css']) await writeFile(new URL(f, out), await readFile(pub(f)));
+for (const f of ['app.js', 'style.css', 'og.png']) await writeFile(new URL(f, out), await readFile(pub(f)));
 console.log(`site/ built, snapshot ${snapshotAt}`);
 process.exit(0);
