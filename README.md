@@ -236,10 +236,11 @@ Other projects already show agent payments on Stellar, and orbit-ledger does not
 - [Vellar explorer](https://github.com/Vellar-Wallet/vellar-explorer) ([live](https://vellar-explorer.vercel.app)) indexes x402 payments.
 - [Agent Payments Tracker](https://github.com/Ivylegend/agents-payment-tracker) indexes x402 and MPP payments on testnet and mainnet into a database, and detects when an MPP channel closes.
 - [Orbit Lens](https://github.com/stellarlumens29/orbit-lens-stellar) scans recent mainnet operations for likely agent payments and adds a spending-policy check for the paying agent.
+- [Tallybook](https://github.com/Tallybook-Org/tallybook) is the closest one. A seller runs it as a service: it follows the channels that pay that seller, stores the signed commitments, and withdraws the earned money before the refund deadline. We first learned about this refund risk from its README.
 
-They answer "what was paid?". orbit-ledger starts from a different question, asked by the seller: **"what can I still lose?"** We read the code of Agent Payments Tracker and Orbit Lens on 2026-12-19 and found no refund warning in either. What orbit-ledger adds:
+The first three answer "what was paid?". Tallybook and orbit-ledger both start from the seller's question: **"what can I still lose?"** They work in different places. Tallybook needs its own server, database and signing key, and it protects the seller who runs it. orbit-ledger needs no install, account or key: paste any seller address and see the warning. It only warns. It does not withdraw for you. We read the code of Agent Payments Tracker and Orbit Lens on 2026-12-19 and found no refund warning in either, and the code of Tallybook on 2026-12-20. What orbit-ledger adds:
 
-- **A warning before the refund:** for one seller address, every channel where the buyer has started to close and money is still inside, with the amount at risk and the time left to withdraw.
+- **A public warning before the refund:** for one seller address, every channel where the buyer has started to close and money is still inside, with the amount at risk and the time left to withdraw.
 - **The whole life of a channel:** open, withdraw, close and refund, kept only for contracts that answer `refund_waiting_period()`.
 - **Who settled an x402 payment:** facilitator accounts for both on-chain shapes (inner signer and fee-bump payer), each with its public source, plus a separate test/noise label.
 
