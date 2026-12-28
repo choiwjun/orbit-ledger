@@ -1,5 +1,5 @@
 // Seller check for cron: one line per channel at risk (channel, amount still inside, time left).
-// Returns the exit code: 1 if any channel is at risk, 0 if none, 2 if the lookup fails.
+// Returns the exit code: 1 if any channel is at risk, 0 if none, 2 if the lookup fails or is incomplete.
 import { channelsView, isAddress } from './api.js';
 
 export function units(amount, decimals = 7) {
@@ -27,5 +27,6 @@ export async function check({ to, loadSnapshot, print = console.log, fail = cons
     const amount = c.balance === null ? '?' : `${units(c.balance, t.decimals)}${t.symbol ? ' ' + t.symbol : ''}`;
     print(`${c.contract}  ${amount}  ${timeLeft(c)}`);
   }
-  return risky.length ? 1 : 0;
+  if (view.uncheckedContracts) fail(`incomplete: the RPC was too busy to check ${view.uncheckedContracts} contract(s), run it again`);
+  return risky.length ? 1 : view.uncheckedContracts ? 2 : 0;
 }

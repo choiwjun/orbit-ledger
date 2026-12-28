@@ -29,20 +29,53 @@ export const cursorLedger = cursor => Number(BigInt(cursor.split('-')[0]) >> 32n
 // Any funded-or-not account works as the source of a read-only simulation.
 const PROBE_SOURCE = 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7';
 
+// The contract itself refused the call (no such function, wrong contract type, missing contract).
+// This is a real answer. Every other failure only says that the RPC did not answer.
+export class ContractCallError extends Error {}
+
+// A busy public RPC says so in three ways: HTTP 429 or 5xx, a JSON-RPC "preflight queue full; retry
+// later", or no response at all.
+function isBusy(e) {
+  if (e instanceof ContractCallError) return false;
+  if (e?.response?.status) return e.response.status === 429 || e.response.status >= 500;
+  return /queue full|retry later/i.test(e?.message ?? '') || Boolean(e?.request);
+}
+
+// mainnet.sorobanrpc.com refused reads for about 7 seconds after a burst (measured 2026-12-28), so the
+// waits add up to more than that.
+const RETRY_WAITS_MS = [500, 1500, 4000, 8000];
+
+// One per client. A busy answer to any call holds back all of them, so parallel reads do not keep
+// hitting a limit that is already reached.
+function createRetry(waits) {
+  let resumeAt = 0;
+  const turn = async () => { for (let ms; (ms = resumeAt - Date.now()) > 0;) await new Promise(done => setTimeout(done, ms)); };
+  return async call => {
+    for (const wait of waits) {
+      await turn();
+      try { return await call(); } catch (e) { if (!isBusy(e)) throw e; }
+      resumeAt = Math.max(resumeAt, Date.now() + wait);
+    }
+    await turn();
+    return call();
+  };
+}
+
 // The RPC surface the indexers use. Tests replace it with a fake built from fixtures.
-export function createRpcClient(network) {
-  const { rpc: url, passphrase } = NETWORKS[network];
-  const server = new rpc.Server(url);
+export function createRpcClient(network, { server = new rpc.Server(NETWORKS[network].rpc), waits = RETRY_WAITS_MS } = {}) {
+  const { passphrase } = NETWORKS[network];
+  const retry = createRetry(waits);
   return {
-    getHealth: () => server.getHealth(),
+    getHealth: () => retry(() => server.getHealth()),
     // Raw JSON (topic/value stay base64 XDR) so pages can be stored as fixtures and archives as-is.
-    getEvents: request => server._getEvents(request),
-    // Read-only contract call. Resolves to the native return value; rejects if the call fails.
+    getEvents: request => retry(() => server._getEvents(request)),
+    // Read-only contract call. Resolves to the native return value. Rejects with ContractCallError if
+    // the contract refuses the call, and with the RPC's own error if the RPC stays busy.
     async read(contractId, fn, ...args) {
       const tx = new TransactionBuilder(new Account(PROBE_SOURCE, '0'), { fee: '100', networkPassphrase: passphrase })
         .addOperation(new Contract(contractId).call(fn, ...args)).setTimeout(30).build();
-      const sim = await server.simulateTransaction(tx);
-      if (!rpc.Api.isSimulationSuccess(sim)) throw new Error(`${fn}() failed on ${contractId}: ${sim.error ?? 'no result'}`);
+      const sim = await retry(() => server.simulateTransaction(tx));
+      if (!rpc.Api.isSimulationSuccess(sim)) throw new ContractCallError(`${fn}() failed on ${contractId}: ${sim.error ?? 'no result'}`);
       return scValToNative(sim.result.retval);
     },
   };
@@ -70,9 +103,14 @@ export async function mapLimit(items, limit, fn) {
 }
 
 // SEP-41 symbol/decimals, read once per token. cache: Map(token → Promise<{symbol, decimals}>).
+// If the RPC did not answer, this result has no symbol, and the next call reads the token again.
 export function readTokenInfo(client, cache, token) {
   if (!cache.has(token)) {
-    cache.set(token, Promise.all([client.read(token, 'symbol').catch(() => null), client.read(token, 'decimals').catch(() => null)])
+    const field = fn => client.read(token, fn).catch(e => {
+      if (!(e instanceof ContractCallError)) cache.delete(token);
+      return null;
+    });
+    cache.set(token, Promise.all([field('symbol'), field('decimals')])
       .then(([symbol, decimals]) => ({ symbol: symbol === 'native' ? 'XLM' : symbol, decimals: decimals === null ? 7 : Number(decimals) })));
   }
   return cache.get(token);
