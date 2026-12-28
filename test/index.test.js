@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createChannelIndex } from '../src/mpp/index.js';
+import { ContractCallError } from '../src/stellar.js';
 
 const { events: RAW } = JSON.parse(readFileSync(new URL('./fixtures/events-testnet.json', import.meta.url)));
 const CHANNELS = new Set(['CCZ6GSKQ4X2NG6AFTMFIEV6H5VPXPX4BAVJC2IMIGJ3LO6S3P7T4NHTF',
@@ -25,10 +26,10 @@ function fakeRpc(events, { oldest = 6134554, latest = 6255609, span = 10_000 } =
       return { events: page, cursor: cursorAt(to), latestLedger: state.latest, oldestLedger: oldest };
     },
     async read(contract, fn) {
-      if (!CHANNELS.has(contract)) throw new Error('not a channel');
+      if (!CHANNELS.has(contract)) throw new ContractCallError('not a channel');
       if (fn === 'refund_waiting_period') return 24;
       if (fn === 'balance') return 0n;
-      if (fn === 'symbol') throw new Error('not a token');
+      if (fn === 'symbol') throw new ContractCallError('not a token');
       return null;
     },
   };
@@ -84,4 +85,32 @@ test('archived channel events stay on the map after they leave the RPC window', 
   assert.equal(snap.channels[0].inRpcWindow, false);
   assert.equal(snap.channels[0].deposit.txHash.slice(0, 8), '59ca57d0');
   assert.equal(snap.topicEvents, 0);
+});
+
+test('a channel the RPC was too busy to check is reported as unchecked, then found on the next refresh', async () => {
+  const rpc = fakeRpc(RAW), read = rpc.read;
+  const busy = [...CHANNELS][0];
+  rpc.read = async (contract, fn) => {
+    if (contract === busy) throw { code: -32603, message: 'preflight queue full; retry later' };
+    return read(contract, fn);
+  };
+  const index = createChannelIndex({ network: 'mainnet', client: rpc });
+  const first = await index.refresh();
+  assert.equal(first.uncheckedContracts, 1);
+  assert.equal(first.topicOnlyContracts, 3);
+  assert.equal(first.channels.length, 2);
+  rpc.read = read;
+  const second = await index.refresh();
+  assert.equal(second.uncheckedContracts, 0);
+  assert.equal(second.channels.length, 3);
+  assert.equal(second.channels.find(c => c.contract === busy).events.length, 4);
+});
+
+test('events from a refresh that failed halfway are read again', async () => {
+  const rpc = fakeRpc(RAW), getEvents = rpc.getEvents;
+  rpc.getEvents = async request => { if (rpc.state.calls === 5) throw new Error('RPC down'); return getEvents(request); };
+  const index = createChannelIndex({ network: 'testnet', client: rpc });
+  await assert.rejects(index.refresh(), /RPC down/);
+  rpc.getEvents = getEvents;
+  assert.equal((await index.refresh()).topicEvents, RAW.length);
 });

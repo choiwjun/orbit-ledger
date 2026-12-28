@@ -50,3 +50,9 @@ test('a failed lookup or a bad address: exit 2', async () => {
   assert.equal((await run('GABC')).code, 2);
   assert.equal((await run(undefined)).code, 2);
 });
+
+test('nothing at risk but some contracts unchecked because the RPC was busy: exit 2, not 0', async () => {
+  const { code, err } = await run(NOBODY, async () => ({ ...await closingSnapshot(), uncheckedContracts: 2 }));
+  assert.equal(code, 2);
+  assert.match(err[0], /check 2 contract/);
+});
