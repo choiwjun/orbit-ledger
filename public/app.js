@@ -139,13 +139,16 @@ async function loadChannels() {
     card(num(snap.topicEvents), `matching events, ledgers ${num(snap.window.fromLedger)}–${num(snap.window.toLedger)}`),
     snap.channels.length ? card(Object.entries(states).map(([s, n]) => `${n} ${s}`).join(' · '), 'channel states', '#channels') : null,
   ].filter(Boolean));
+  if (snap.uncheckedContracts) $('#mpp-headline').append(h('p', { class: 'error' }, `The RPC was too busy to check ${num(snap.uncheckedContracts)} more contract(s), so channels may be missing.`));
   if (snap.staleBecause) $('#mpp-headline').append(h('p', { class: 'error' }, `Showing earlier data: ${snap.staleBecause}`));
   if (to) {
     $('#seller-result').replaceChildren(snap.channels.length
       ? `${snap.channels.length} channel(s) pay ${short(to)}. ${snap.atRisk} can be refunded away now or soon (close started, money still inside).`
       : `No channel pays ${short(to)} in the data we have.`);
   } else {
-    $('#seller-result').replaceChildren(network === 'testnet' ? h('a', { href: `?network=testnet&to=${WARN_SELLER}` }, 'Try it with the seller of our closing demo channel') : '');
+    const atRisk = snap.channels.find(c => c.atRisk && c.to);
+    $('#seller-result').replaceChildren(network === 'testnet' ? h('a', { href: `?network=testnet&to=${WARN_SELLER}` }, 'Try it with the seller of our closing demo channel')
+      : atRisk ? h('a', { href: `?network=mainnet&to=${atRisk.to}` }, 'Try it with a mainnet seller who has money at risk in this data') : '');
   }
   // Ours first, then channels at risk (soonest first), then the rest in API order (newest activity first).
   const pin = c => { const i = OURS.indexOf(c.contract); return i < 0 ? OURS.length : i; };
@@ -167,13 +170,14 @@ async function loadChannels() {
   }
 }
 
-// ---------- summary at the top: two totals, both read from the same JSON as the sections below ----------
+// ---------- summary at the top: three totals, all read from the same JSON as the sections below ----------
 async function loadSummary() {
-  const [ch, x] = await Promise.allSettled([getJson(apiUrl('channels', 'testnet')), getJson(apiUrl('x402', 'mainnet'))]);
+  const [main, testnet, x] = await Promise.allSettled([getJson(apiUrl('channels', 'mainnet')), getJson(apiUrl('channels', 'testnet')), getJson(apiUrl('x402', 'mainnet'))]);
   const cards = [];
-  if (ch.status === 'fulfilled') {
+  for (const [network, ch] of [['mainnet', main], ['testnet', testnet]]) {
+    if (ch.status !== 'fulfilled') continue;
     const atRisk = ch.value.channels.filter(c => c.atRisk).length;
-    cards.push(card(num(ch.value.channels.length), `real payment channels on testnet; ${num(atRisk)} can be refunded away now or soon`, '?network=testnet#channels'));
+    cards.push(card(num(ch.value.channels.length), `real payment channels on ${network}; ${num(atRisk)} can be refunded away now or soon`, `?network=${network}#channels`));
   }
   if (x.status === 'fulfilled') {
     const usdc = x.value.totals.find(t => t.symbol === 'USDC');
