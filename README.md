@@ -6,11 +6,11 @@ Built for Stellar Hacks: Full Orbit. Work started 2026-12-15.
 
 ## Who it is for
 
-Sellers who receive money over MPP payment channels, such as people who run a paid API or an agent service. Use it when a buyer starts closing a channel: from then on, every coin you have not withdrawn can go back to the buyer once the refund wait ends. Mainnet has no MPP channels yet (0 in the 7-day window), so real warnings only show on testnet today.
+Sellers who receive money over MPP payment channels, such as people who run a paid API or an agent service. Use it when a buyer starts closing a channel: from then on, every coin you have not withdrawn can go back to the buyer once the refund wait ends. MPP channels are now showing up on mainnet. Our run on 2026-12-19 found none; the earliest one we see opened on 2026-12-23. As of 2026-12-28 05:32 UTC there were 61 mainnet channels, with 2 seller addresses and 10 buyer addresses. 2 of the 61 were at risk: a close had started and money was still inside. The amounts are small so far (about 0.05 USDC in each of those two).
 
 ## Live demo
 
-**https://choiwjun.github.io/orbit-ledger/** ([mainnet](https://choiwjun.github.io/orbit-ledger/?network=mainnet), [seller view with a live warning](https://choiwjun.github.io/orbit-ledger/?network=testnet&to=GAPDGDECK5JVRZSXRSXS7LMKIB64IGKSZ6UKXAGHPQSGOLCVZ3CM222U))
+**https://choiwjun.github.io/orbit-ledger/** ([mainnet](https://choiwjun.github.io/orbit-ledger/?network=mainnet), [a mainnet seller's channels](https://choiwjun.github.io/orbit-ledger/?network=mainnet&to=GCCOAGJL3W6CECCTJ5VL3WPWQSPM7WTGRNU2YYREXEVZIRNDM3DFKDKK), [testnet seller view with a warning that stays](https://choiwjun.github.io/orbit-ledger/?network=testnet&to=GAPDGDECK5JVRZSXRSXS7LMKIB64IGKSZ6UKXAGHPQSGOLCVZ3CM222U))
 
 Demo video: **https://youtu.be/AZI9cnqBFNE** (captions, no narration)
 
@@ -27,7 +27,7 @@ npm test        # offline, real testnet/mainnet fixtures
 npm run dev     # http://localhost:8402  (PORT=… to change)
 ```
 
-Open http://localhost:8402. The first mainnet load takes about 15 seconds, because the server scans the full 7-day RPC window. After that, data is cached for 30 seconds (channels) and 60 seconds (x402).
+Open http://localhost:8402. The first load takes about 40 seconds on both networks, because the server scans the full 7-day RPC window and asks each contract whether it is a channel. If the public RPC is busy, the server waits and tries again, so it can take up to a minute. After that, data is cached for 30 seconds (channels) and 60 seconds (x402).
 
 Optional environment variables:
 
@@ -38,7 +38,7 @@ Testnet uses `https://soroban-testnet.stellar.org`.
 
 ## What you see
 
-**At the top:** one sentence on the problem, and two totals from the same JSON as the sections below: real payment channels on testnet (with how many are at risk now), and confirmed x402 payments on mainnet.
+**At the top:** one sentence on the problem, and three totals from the same JSON as the sections below: real payment channels on mainnet and on testnet (each with how many are at risk now), and confirmed x402 payments on mainnet.
 
 **MPP payment channels** (testnet / mainnet toggle):
 
@@ -70,7 +70,7 @@ Testnet uses `https://soroban-testnet.stellar.org`.
   | close | 6,248,473 | effective at 6,248,497 | `55eb6a31…` |
   | refund | 6,248,499 | 3.8 XLM back to the funder | `43b48489…` |
 
-- Mainnet has no payment channel in the window yet. The empty table links to the seller warning on testnet.
+- If the public RPC stays too busy to check a contract, the page says how many contracts are unchecked. It does not count them as "not a channel".
 - **Seller view:** enter a recipient (`to`) address to see only the channels that pay it. Channels that are `closing` or `refundable` with money still inside come first, soonest first. That is money the seller should claim before the funder takes it back. Try the seller of our closing demo channel: `?network=testnet&to=GAPDGDECK5JVRZSXRSXS7LMKIB64IGKSZ6UKXAGHPQSGOLCVZ3CM222U`.
 
 **x402 settlements:**
@@ -86,7 +86,7 @@ Testnet uses `https://soroban-testnet.stellar.org`.
 - A facilitator table shows each account, its role, and the public source that ties it to the facilitator.
 - The transaction list opens on **x402 confirmed**, because most of the newest testnet rows are not x402. It shows 20 rows; **Show more** adds 20.
 
-## Numbers (our run, 2026-12-19 about 01:03 UTC)
+## Numbers (our run, 2026-12-28 about 05:32 UTC)
 
 The live demo shows newer numbers at its snapshot time. The tables below are one run of `npm run dev`.
 
@@ -96,10 +96,12 @@ The live demo shows newer numbers at its snapshot time. The tables below are one
 
 | Network | Ledgers scanned | Topic matches | Contracts | Real channels |
 |-|-|-|-|-|
-| testnet | 6,202,719 – 6,323,707 | 1,981 | 495 | **185** in the window; 190 shown with saved ones (142 refunded, 47 open, 1 closing) |
-| mainnet | 65,949,178 – 66,070,170 | 11,510 | 20 | **0** |
+| testnet | 6,361,491 – 6,482,449 | 30,759 | 5,620 | **4,039** in the window; 4,229 shown with saved ones (2,910 refunded, 1,214 open, 57 refundable, 43 closed, 5 closing) |
+| mainnet | 66,107,926 – 66,228,886 | 14,427 | 91 | **61** (54 refunded, 5 open, 1 closing, 1 refundable) |
 
-On mainnet, none of the 20 contracts is a payment channel.
+On mainnet, 30 of the 91 contracts only share the event names. Our run on 2026-12-19 found 20 contracts and no channel.
+
+An RPC that is too busy to answer is not an answer. The public mainnet RPC refuses reads after a burst (HTTP 429, or "preflight queue full"). An earlier version counted a refused check as "not a channel" and left token names empty. The client now waits and tries again, and only the contract's own refusal counts as "not a channel" (`test/stellar.test.js`, `test/index.test.js`).
 
 The first version of this README said 21 testnet channels. That number was wrong. The old scanner stopped after 3 empty pages, but one `getEvents` page only covers about 10,000 ledgers. A quiet stretch therefore looked like the end of the data. The scanner now pages until the cursor reaches the latest ledger. A test with eleven empty pages in a row guards this (`test/index.test.js`).
 
@@ -107,14 +109,14 @@ The first version of this README said 21 testnet channels. That number was wrong
 
 | Network | Confirmed payments | Likely | Test/noise | Not x402 | Confirmed volume |
 |-|-|-|-|-|-|
-| testnet | 395 (Coinbase 195, OpenZeppelin 200) | 0 | 5 (Coinbase dust) | 200 | 14.0818975 USDC in 308 payments, 45.2819362 XLM in 53, 22 other test tokens in 34 |
-| mainnet | 359 (rail402 312, OpenZeppelin 36, Vellar 11) | 0 | 188 (157 OpenZeppelin self-transfers, 31 rail402 dust) | 90 | 3.6741147 USDC in 356 payments, 1.5 XLM in 3 |
+| testnet | 400 (Coinbase 200, OpenZeppelin 200) | 22 | 0 | 178 | 13.045 USDC in 238 payments, 27.6832302 XLM in 162 |
+| mainnet | 456 (rail402 315, OpenZeppelin 130, Vellar 11) | 0 | 92 (61 OpenZeppelin self-transfers, 31 rail402 dust) | 95 | 4.1491147 USDC in 453 payments, 1.5 XLM in 3 |
 
 These counts cover only the newest 200 transactions of each account. The date range differs by account:
 
-- mainnet OpenZeppelin: since 2026-12-10
+- mainnet OpenZeppelin: since 2026-12-11
 - rail402: since 2026-11-04
-- Vellar: since 2026-09-13 (56 transactions in total)
+- Vellar: since 2026-09-13 (59 transactions in total)
 
 They are a recent sample, not all-time totals.
 
@@ -163,7 +165,7 @@ All endpoints are `GET`, return JSON, and accept `network=testnet|mainnet` (defa
 
 | Endpoint | Returns |
 |-|-|
-| `/api/channels?network=` | `latestLedger`, `window`, `topicEvents`, `topicContracts`, `topicOnlyContracts`, `channelContractsInWindow`, `tokens`, `channels[]` |
+| `/api/channels?network=` | `latestLedger`, `window`, `topicEvents`, `topicContracts`, `topicOnlyContracts`, `uncheckedContracts`, `channelContractsInWindow`, `tokens`, `channels[]` |
 | `/api/channels?network=&to=G…` | only channels whose recipient is `to`, at-risk first; adds `to` and `atRisk` (count) |
 | `/api/channels?network=&contract=C…` | one channel |
 | `/api/x402?network=` | `counts` per label (`total`, `noise`, `payments`), `totals` per asset (confirmed, non-noise), `facilitators[]`, `txs[]` |
@@ -195,7 +197,7 @@ curl 'http://localhost:8402/api/x402?network=mainnet'
   3. Build each channel from its events: the deposit comes from the `open` event value, and a later close replaces an earlier one.
   4. Read `balance()` live.
   5. Later refreshes start at the last cursor.
-- **Archive** (`data/channels-testnet.json`): RPC keeps only about 7 days (120,960 ledgers), so the raw events of verified channels are saved here. The demo channels stay on the map after their events leave the window. `npm run archive` merges in new channels. The 2026-12-19 run saved 623 events from 190 channels.
+- **Archive** (`data/channels-testnet.json`, `data/channels-mainnet.json`): RPC keeps only about 7 days (120,960 ledgers), so the raw events of verified channels are saved here. The demo channels stay on the map after their events leave the window. `npm run archive` merges in new channels. The testnet file has 623 events from 190 channels (saved 2026-12-19). The mainnet file has 213 events from 60 channels (saved 2026-12-28).
 - **x402** (`src/x402/feed.js`): Horizon `/accounts/{id}/transactions` for each facilitator account (fee-bump transactions are included), then the classifier.
 - **Server:** plain `node:http`, static vanilla HTML/JS/CSS in `public/`. No new dependencies: the server and page use only `@stellar/stellar-sdk` and Node built-ins.
 
@@ -204,7 +206,7 @@ Scripts:
 ```sh
 npm run scan -- testnet       # print every verified channel and the counts
 npm run scan -- mainnet
-npm run archive -- testnet    # update data/channels-testnet.json
+npm run archive -- mainnet    # update data/channels-mainnet.json (or testnet)
 ```
 
 Check from a terminal or cron (no server needed):
@@ -212,7 +214,7 @@ Check from a terminal or cron (no server needed):
 ```sh
 npm run -s check -- <seller G… or C… address> [testnet|mainnet]
 # prints one line per channel at risk: contract, unwithdrawn amount, time left
-# exit 1 = at least one channel at risk, 0 = none, 2 = lookup failed
+# exit 1 = at least one channel at risk, 0 = none, 2 = lookup failed or incomplete
 ```
 
 Cron example (every 15 minutes, mail on risk if your cron sends output): `*/15 * * * * cd ~/orbit-ledger && npm run -s check -- G… testnet`
