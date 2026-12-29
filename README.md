@@ -197,7 +197,7 @@ curl 'http://localhost:8402/api/x402?network=mainnet'
   3. Build each channel from its events: the deposit comes from the `open` event value, and a later close replaces an earlier one.
   4. Read `balance()` live.
   5. Later refreshes start at the last cursor.
-- **Archive** (`data/channels-testnet.json`, `data/channels-mainnet.json`): RPC keeps only about 7 days (120,960 ledgers), so the raw events of verified channels are saved here. The demo channels stay on the map after their events leave the window. `npm run archive` merges in new channels. The testnet file has 623 events from 190 channels (saved 2026-12-19). The mainnet file has 213 events from 60 channels (saved 2026-12-28).
+- **Archive** (`data/channels-testnet.json`, `data/channels-mainnet.json`): RPC keeps only about 7 days (120,960 ledgers), so the raw events of verified channels are saved here. The demo channels stay on the map after their events leave the window. `npm run archive` merges in new channels. The testnet file has 623 events from 190 channels (saved 2026-12-19). The mainnet file has 453 events from 124 channels (saved 2026-12-29).
 - **x402** (`src/x402/feed.js`): Horizon `/accounts/{id}/transactions` for each facilitator account (fee-bump transactions are included), then the classifier.
 - **Server:** plain `node:http`, static vanilla HTML/JS/CSS in `public/`. No new dependencies: the server and page use only `@stellar/stellar-sdk` and Node built-ins.
 
