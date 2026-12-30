@@ -6,7 +6,7 @@ Built for Stellar Hacks: Full Orbit. Work started 2026-12-15.
 
 ## Who it is for
 
-Sellers who receive money over MPP payment channels, such as people who run a paid API or an agent service. Use it when a buyer starts closing a channel: from then on, every coin you have not withdrawn can go back to the buyer once the refund wait ends. MPP channels are now showing up on mainnet. Our run on 2026-12-19 found none; the earliest one we see opened on 2026-12-23. As of 2026-12-28 05:32 UTC there were 61 mainnet channels, with 2 seller addresses and 10 buyer addresses. 2 of the 61 were at risk: a close had started and money was still inside. The amounts are small so far (about 0.05 USDC in each of those two).
+Sellers who receive money over MPP payment channels, such as people who run a paid API or an agent service. Use it when a buyer starts closing a channel: from then on, every coin you have not withdrawn can go back to the buyer once the refund wait ends. MPP channels are now showing up on mainnet. Our run on 2026-12-19 found none; the earliest one we see opened on 2026-12-23. We counted 61 mainnet channels on 2026-12-28 05:32 UTC and 159 on 2026-12-30 00:09 UTC. The 159 channels pay 6 seller addresses and come from 33 buyer addresses, up from 2 and 10, so this is still a small group. 2 of the 159 were at risk: a close had started and money was still inside. The amounts are small so far (about 0.50 and 0.05 USDC in those two).
 
 ## Live demo
 
@@ -86,7 +86,7 @@ Testnet uses `https://soroban-testnet.stellar.org`.
 - A facilitator table shows each account, its role, and the public source that ties it to the facilitator.
 - The transaction list opens on **x402 confirmed**, because most of the newest testnet rows are not x402. It shows 20 rows; **Show more** adds 20.
 
-## Numbers (our run, 2026-12-28 about 05:32 UTC)
+## Numbers (our run, 2026-12-30 about 00:09 UTC)
 
 The live demo shows newer numbers at its snapshot time. The tables below are one run of `npm run dev`.
 
@@ -96,10 +96,10 @@ The live demo shows newer numbers at its snapshot time. The tables below are one
 
 | Network | Ledgers scanned | Topic matches | Contracts | Real channels |
 |-|-|-|-|-|
-| testnet | 6,361,491 – 6,482,449 | 30,759 | 5,620 | **4,039** in the window; 4,229 shown with saved ones (2,910 refunded, 1,214 open, 57 refundable, 43 closed, 5 closing) |
-| mainnet | 66,107,926 – 66,228,886 | 14,427 | 91 | **61** (54 refunded, 5 open, 1 closing, 1 refundable) |
+| testnet | 6,392,181 – 6,513,140 | 33,613 | 5,475 | **4,118** in the window; 4,308 shown with saved ones (3,193 refunded, 853 open, 213 closed, 46 refundable, 3 closing) |
+| mainnet | 66,120,003 – 66,259,571 | 19,045 | 195 | **159** (147 refunded, 10 open, 1 closing, 1 refundable) |
 
-On mainnet, 30 of the 91 contracts only share the event names. Our run on 2026-12-19 found 20 contracts and no channel.
+On mainnet, 36 of the 195 contracts only share the event names. Our run on 2026-12-19 found 20 contracts and no channel.
 
 An RPC that is too busy to answer is not an answer. The public mainnet RPC refuses reads after a burst (HTTP 429, or "preflight queue full"). An earlier version counted a refused check as "not a channel" and left token names empty. The client now waits and tries again, and only the contract's own refusal counts as "not a channel" (`test/stellar.test.js`, `test/index.test.js`).
 
@@ -109,8 +109,8 @@ The first version of this README said 21 testnet channels. That number was wrong
 
 | Network | Confirmed payments | Likely | Test/noise | Not x402 | Confirmed volume |
 |-|-|-|-|-|-|
-| testnet | 400 (Coinbase 200, OpenZeppelin 200) | 22 | 0 | 178 | 13.045 USDC in 238 payments, 27.6832302 XLM in 162 |
-| mainnet | 456 (rail402 315, OpenZeppelin 130, Vellar 11) | 0 | 92 (61 OpenZeppelin self-transfers, 31 rail402 dust) | 95 | 4.1491147 USDC in 453 payments, 1.5 XLM in 3 |
+| testnet | 398 (Coinbase 200, OpenZeppelin 198) | 45 | 2 (OpenZeppelin dust) | 155 | 11.6597698 USDC in 311 payments, 15.25 of a second testnet USDC token in 61, 14.7398684 XLM in 26 |
+| mainnet | 468 (rail402 315, OpenZeppelin 142, Vellar 11) | 0 | 81 (50 OpenZeppelin self-transfers, 31 rail402 dust) | 94 | 8.702351 USDC in 465 payments, 1.5 XLM in 3 |
 
 These counts cover only the newest 200 transactions of each account. The date range differs by account:
 
@@ -197,7 +197,7 @@ curl 'http://localhost:8402/api/x402?network=mainnet'
   3. Build each channel from its events: the deposit comes from the `open` event value, and a later close replaces an earlier one.
   4. Read `balance()` live.
   5. Later refreshes start at the last cursor.
-- **Archive** (`data/channels-testnet.json`, `data/channels-mainnet.json`): RPC keeps only about 7 days (120,960 ledgers), so the raw events of verified channels are saved here. The demo channels stay on the map after their events leave the window. `npm run archive` merges in new channels. The testnet file has 623 events from 190 channels (saved 2026-12-19). The mainnet file has 453 events from 124 channels (saved 2026-12-29).
+- **Archive** (`data/channels-testnet.json`, `data/channels-mainnet.json`): RPC keeps only about 7 days (120,960 ledgers), so the raw events of verified channels are saved here. The demo channels stay on the map after their events leave the window. `npm run archive` merges in new channels. The testnet file has 623 events from 190 channels (saved 2026-12-19). The mainnet file has 587 events from 159 channels (saved 2026-12-30).
 - **x402** (`src/x402/feed.js`): Horizon `/accounts/{id}/transactions` for each facilitator account (fee-bump transactions are included), then the classifier.
 - **Server:** plain `node:http`, static vanilla HTML/JS/CSS in `public/`. No new dependencies: the server and page use only `@stellar/stellar-sdk` and Node built-ins.
 
